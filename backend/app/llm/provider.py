@@ -173,13 +173,18 @@ class GeminiEmbedder:
         out: list[list[float]] = []
         config = types.EmbedContentConfig(output_dimensionality=self.dim)
         for i in range(0, len(texts), self.BATCH):
-            batch = [self.format(t, kind) for t in texts[i : i + self.BATCH]]
+            # Each text must be its own Content: gemini-embedding-2 is multimodal and merges a plain
+            # list of strings into ONE embedding.
+            batch = [types.Content(parts=[types.Part(text=self.format(t, kind))])
+                     for t in texts[i : i + self.BATCH]]
             try:
                 res = self.client.models.embed_content(model=self.model, contents=batch, config=config)
             except Exception as exc:
                 if _gemini_unavailable(exc):
                     raise ProviderUnavailable(str(exc)) from exc
                 raise
+            if len(res.embeddings) != len(batch):
+                raise RuntimeError(f"Expected {len(batch)} embeddings, got {len(res.embeddings)}")
             out.extend(_normalize(e.values) for e in res.embeddings)
         return out
 

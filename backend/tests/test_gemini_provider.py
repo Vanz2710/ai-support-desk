@@ -4,7 +4,7 @@ import math
 from types import SimpleNamespace
 
 import pytest
-from google.genai import errors
+from google.genai import errors, types
 
 from app.config import Settings
 from app.llm.provider import (
@@ -93,10 +93,19 @@ def test_embedder_prefixes_batches_and_normalizes():
     vectors = emb.embed([f"text {i}" for i in range(250)], kind="document")
     calls = emb.client.models.calls
     assert [len(c[2]) for c in calls] == [100, 100, 50]
-    assert calls[0][2][0] == "title: none | text: text 0"
+    # One Content per text (a plain list of strings would be merged into one embedding).
+    first = calls[0][2][0]
+    assert isinstance(first, types.Content) and first.parts[0].text == "title: none | text: text 0"
     assert calls[0][3].output_dimensionality == 4
     assert len(vectors) == 250 and math.isclose(sum(x * x for x in vectors[0]), 1.0)
     assert vectors[0][:2] == [0.6, 0.8]
 
     emb.embed(["how do I add CORS?"], kind="query")
-    assert calls[-1][2] == ["task: search result | query: how do I add CORS?"]
+    assert calls[-1][2][0].parts[0].text == "task: search result | query: how do I add CORS?"
+
+
+def test_embedder_rejects_count_mismatch():
+    emb = make(GeminiEmbedder)
+    emb.client.models.embed_content = lambda **kw: SimpleNamespace(embeddings=[SimpleNamespace(values=[1.0])])
+    with pytest.raises(RuntimeError, match="Expected 3 embeddings, got 1"):
+        emb.embed(["a", "b", "c"], kind="document")

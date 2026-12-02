@@ -50,7 +50,7 @@ class Settings(BaseSettings):
 
 
 DEFAULT_MODELS = {
-    "llm": {"gemini": "gemini-3.8-flash", "anthropic": "claude-opus-5-5"},
+    "llm": {"gemini": "gemini-3.5-flash-lite", "anthropic": "claude-opus-5-5"},
     "embedding": {"gemini": "gemini-embedding-2", "voyage": "voyage-3.5"},
 }
 
