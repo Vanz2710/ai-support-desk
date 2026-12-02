@@ -39,7 +39,7 @@ Required environment variables (see `backend/.env.example`):
 
 | Variable | Purpose |
 |---|---|
-| `GEMINI_API_KEY` | Free tier. Answers, triage, ticket drafts and eval judge (`gemini-3.8-flash`), plus embeddings (`gemini-embedding-2`, 768 dims) |
+| `GEMINI_API_KEY` | Free tier. Answers, triage, ticket drafts and eval judge (`gemini-3.5-flash-lite`), plus embeddings (`gemini-embedding-2`, 768 dims) |
 | `DATABASE_URL` | Supabase Postgres connection string (transaction pooler) |
 | `ADMIN_TOKEN` | Shared secret for `/tickets` and `/stats` (`X-Admin-Token` header) |
 

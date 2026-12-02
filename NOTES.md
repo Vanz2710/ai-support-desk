@@ -3,7 +3,7 @@
 ## 2026-12-02: switched the default provider to Gemini's free tier
 
 The project has a $0 budget, and the Anthropic and Voyage APIs are pay-as-you-go. Gemini's free tier covers
-both the LLM (`gemini-3.8-flash`) and embeddings (`gemini-embedding-2`) with one key and no card. The Claude
+both the LLM (`gemini-3.5-flash-lite`) and embeddings (`gemini-embedding-2`) with one key and no card. The Claude
 and Voyage providers are kept, so switching back is `LLM_PROVIDER=anthropic` / `EMBEDDING_PROVIDER=voyage`.
 
 - Structured output uses `generate_content` with `response_mime_type="application/json"` and

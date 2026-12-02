@@ -31,3 +31,23 @@ wrong, and the rule or test added.
 - **Why wrong:** Tickets contain user questions and optional emails (CLAUDE.md rule 5: minimal data).
   Anyone with the URL could read them.
 - **Fix:** `X-Admin-Token` is required (constant-time compare), with tests in `test_api.py`.
+
+## 2026-12-02: Gemini embeddings silently merged a batch into one vector
+
+- **What:** `GeminiEmbedder` passed a list of strings to `embed_content`. `gemini-embedding-2` is
+  multimodal and treats such a list as the parts of *one* input, so it returned a single embedding for
+  64 texts. The offline tests didn't catch it, because the stub returned one vector per string, which
+  matched the assumption rather than the real API.
+- **Why wrong:** Without the `zip(..., strict=True)` in the ingest, 64 chunks would have been stored with
+  the wrong vectors, or the extra chunks silently dropped. Retrieval would have been quietly broken.
+- **Fix:** Wrap each text in its own `types.Content`. The embedder now raises if the number of embeddings
+  differs from the number of inputs, with a test for that. Rule: probe a new provider's batch semantics
+  against the live API with 2–3 inputs before bulk use, and never trust a stub written from assumptions.
+
+## 2026-12-02: default model chosen from the docs, not from a live call
+
+- **What:** The default Gemini model was set to `gemini-3.8-flash` because the docs list it as stable.
+  On the free tier it returned 503 "high demand" on every call, and `gemini-3.6-flash` timed out.
+- **Why wrong:** "Stable and listed" doesn't mean "usable on the free tier right now".
+- **Fix:** Probed the candidates live and switched the default to `gemini-3.5-flash-lite`, which answered
+  every call in 1–5 s and triaged the test questions correctly. Rule: choose defaults from a live probe.
