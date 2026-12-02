@@ -26,13 +26,31 @@ is escalated.
 
 ## Run it locally
 
+First-time setup. Run each line separately. Skip the copy step if `backend/.env` already exists,
+because it would overwrite your keys.
+
+Windows (PowerShell):
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+Copy-Item .env.example .env    # first time only; then fill in the keys
+```
+
+macOS / Linux:
 ```bash
 cd backend
-python -m venv .venv && . .venv/Scripts/activate   # macOS/Linux: . .venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env                                # fill in keys, see below
-pytest -q                                           # offline, uses fake providers
-uvicorn app.main:app --reload
+cp -n .env.example .env        # -n: never overwrite an existing .env
+```
+
+Every time:
+```
+pytest -q                      # offline tests, fake providers
+uvicorn app.main:app --reload  # then open http://127.0.0.1:8000/docs
 ```
 
 Required environment variables (see `backend/.env.example`):
