@@ -154,6 +154,9 @@ class PostgresStore:
             open=True,
         )
 
+    def close(self) -> None:
+        self.pool.close()
+
     def _vec(self, embedding: list[float]):
         import numpy as np
 

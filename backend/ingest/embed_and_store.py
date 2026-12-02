@@ -13,13 +13,14 @@ import argparse
 import re
 import subprocess
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
 from app.collections import COLLECTIONS_FILE, load_collections
 from app.config import get_settings
 from app.db import ChunkRecord, Store, make_store
-from app.llm.provider import Embedder, get_embedder
+from app.llm.provider import Embedder, ProviderUnavailable, get_embedder
 from ingest.chunk import Chunk, approx_tokens, chunk_document
 from ingest.load_markdown import load_collection
 
@@ -68,13 +69,28 @@ def chunk_collection(name: str, cfg: dict) -> tuple[list[Chunk], str | None]:
     return list(unique.values()), git_commit(repo_dir)
 
 
-def ingest(name: str, chunks: list[Chunk], *, store: Store, embedder: Embedder, batch: int = 64) -> dict:
+def _embed_with_backoff(embedder: Embedder, texts: list[str], retries: int = 3, wait_s: float = 65.0):
+    """Free-tier quotas are per minute: on a rate limit, wait for the window to reset and retry."""
+    for attempt in range(retries + 1):
+        try:
+            return embedder.embed(texts, kind="document")
+        except ProviderUnavailable:
+            if attempt == retries:
+                raise
+            print(f"  rate limited; waiting {wait_s:.0f}s (attempt {attempt + 1}/{retries})", flush=True)
+            time.sleep(wait_s)
+
+
+def ingest(name: str, chunks: list[Chunk], *, store: Store, embedder: Embedder,
+           batch: int = 90, pause_s: float = 0.0) -> dict:
     existing = store.existing_hashes(name)
     new = [c for c in chunks if c.content_hash not in existing]
     added = 0
     for i in range(0, len(new), batch):
+        if i and pause_s:
+            time.sleep(pause_s)  # stay under free-tier texts-per-minute limits
         part = new[i : i + batch]
-        vectors = embedder.embed([embedding_text(c) for c in part], kind="document")
+        vectors = _embed_with_backoff(embedder, [embedding_text(c) for c in part])
         added += store.upsert_chunks([
             ChunkRecord(collection=name, doc_path=c.doc_path, title=c.title, url=c.cite_url,
                         heading=c.heading, content=c.content, content_hash=c.content_hash, embedding=v)
@@ -89,6 +105,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--collection", required=True)
     parser.add_argument("--dry-run", action="store_true", help="Load and chunk only; print stats.")
+    parser.add_argument("--batch", type=int, default=90, help="Texts per embedding request.")
+    parser.add_argument("--pause", type=float, default=None,
+                        help="Seconds between batches (default: 61 for the Gemini free tier, else 0).")
     args = parser.parse_args()
 
     collections = load_collections()
@@ -109,8 +128,14 @@ def main() -> None:
     settings = get_settings()
     if not settings.database_url:
         sys.exit("DATABASE_URL is not set; refusing to ingest into the in-memory store.")
-    result = ingest(args.collection, chunks, store=make_store(settings.database_url),
-                    embedder=get_embedder(settings))
+    store = make_store(settings.database_url)
+    try:
+        pause = args.pause if args.pause is not None else (61.0 if settings.embedding_provider == "gemini" else 0.0)
+        result = ingest(args.collection, chunks, store=store, embedder=get_embedder(settings),
+                        batch=args.batch, pause_s=pause)
+    finally:
+        if hasattr(store, "close"):
+            store.close()
     print(f"  done: {result}")
     if commit:
         record_commit(args.collection, commit)
