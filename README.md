@@ -1,0 +1,84 @@
+# AI Support Desk
+
+An AI support desk for developer questions about **FastAPI**. It answers from the official documentation
+with citations, triages every request, escalates to a human ticket when it can't answer confidently,
+and reports volume and auto-resolution on a dashboard. Answer quality is measured by an evaluation suite
+that runs in CI.
+
+> Status: backend, ingestion and eval are in place. The Next.js chat page and dashboard are next.
+
+## How a request flows
+
+```
+question ─► triage (in scope? category, urgency)
+              ├─ out of scope ───────────────► polite refusal, no ticket
+              ├─ bug / feature / billing ────► ticket (summary + drafted reply)
+              └─ how-to ─► retrieve top-6 chunks (cosine ≥ threshold)
+                             ├─ nothing relevant ─► ticket
+                             └─ generate answer (structured output, cites chunk ids)
+                                   ├─ not answerable / no valid citation ─► ticket
+                                   └─ answered with citations
+```
+
+Grounding is enforced in code, not only in the prompt: the model cites **chunk ids**, and the server maps
+them to title / URL / heading. An id that wasn't retrieved is dropped, and an answer with no valid citation
+is escalated.
+
+## Run it locally
+
+```bash
+cd backend
+python -m venv .venv && . .venv/Scripts/activate   # macOS/Linux: . .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env                                # fill in keys, see below
+pytest -q                                           # offline, uses fake providers
+uvicorn app.main:app --reload
+```
+
+Required environment variables (see `backend/.env.example`):
+
+| Variable | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | Answers, triage, ticket drafts, eval judge (`claude-opus-5-5` by default) |
+| `VOYAGE_API_KEY` | Embeddings (`voyage-3.5`, 1024 dims) |
+| `DATABASE_URL` | Supabase Postgres connection string |
+| `ADMIN_TOKEN` | Shared secret for `/tickets` and `/stats` (`X-Admin-Token` header) |
+
+## Set up the knowledge base
+
+1. Run [`db/schema.sql`](db/schema.sql) once in the Supabase SQL editor.
+2. Clone the docs (see [SOURCES.md](SOURCES.md)):
+   `git clone --depth 1 https://github.com/fastapi/fastapi.git sources/fastapi`
+3. Check the chunking: `python -m ingest.embed_and_store --collection fastapi --dry-run`
+4. Ingest: `python -m ingest.embed_and_store --collection fastapi`
+   This is idempotent: re-running only embeds changed chunks, removes stale ones and records the source commit
+   in `ingest/collections.yaml`.
+
+## Evaluation
+
+```bash
+cd backend
+python ../eval/run_eval.py                    # writes eval/report.md
+python ../eval/run_eval.py --update-baseline  # once you're happy with a run
+```
+
+It scores outcome, category, fact coverage, citation correctness and LLM-judged faithfulness over
+[`eval/questions.jsonl`](eval/questions.jsonl), which includes hallucination traps, out-of-scope and
+prompt-injection cases. CI fails a PR if outcome accuracy or citation correctness drops below
+`eval/baseline.json`.
+
+## API
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/health` | |
+| `POST` | `/ask` | `{question, collection, email?}` → outcome, answer, citations, triage, ticket_id, latency_ms |
+| `GET` | `/tickets?status=` | admin token |
+| `PATCH` | `/tickets/{id}` | `{status?, draft_reply?}`, admin token |
+| `GET` | `/stats` | admin token |
+
+## Licences
+
+FastAPI documentation © Sebastián Ramírez, used under the
+[MIT License](https://github.com/fastapi/fastapi/blob/master/LICENSE). Answers link back to
+fastapi.tiangolo.com.
