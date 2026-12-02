@@ -1,0 +1,23 @@
+# One entry per knowledge base. The API only accepts collections listed here.
+fastapi:
+  product: FastAPI
+  source_repo: https://github.com/fastapi/fastapi.git
+  source_dir: sources/fastapi          # relative to the repository root
+  docs_glob: docs/en/docs/**/*.md
+  docs_root: docs/en/docs              # path that maps to base_url
+  # Pages that are not user documentation (changelog, test fixtures, banners, project admin).
+  exclude:
+    - docs/en/docs/release-notes.md
+    - docs/en/docs/_*.md
+    - docs/en/docs/*-banner.md
+    - docs/en/docs/fastapi-people.md
+    - docs/en/docs/management.md
+    - docs/en/docs/translations.md
+    - docs/en/docs/newsletter.md
+  base_url: https://fastapi.tiangolo.com/
+  licence: MIT
+  licence_notice: >-
+    FastAPI documentation © Sebastián Ramírez, licensed under the MIT License
+    (https://github.com/fastapi/fastapi/blob/master/LICENSE).
+  # Set by embed_and_store.py after each ingest: the commit the stored chunks came from.
+  ingested_commit: null
