@@ -33,17 +33,17 @@ jobs:
       run:
         working-directory: backend
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       SIMILARITY_THRESHOLD: ${{ vars.SIMILARITY_THRESHOLD }}
+      EVAL_PAUSE_S: ${{ vars.EVAL_PAUSE_S }}
     steps:
       - uses: actions/checkout@v4
       - name: Check prerequisites
         id: pre
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ] || [ -z "$VOYAGE_API_KEY" ] || [ -z "$DATABASE_URL" ]; then
-            echo "::notice::Eval skipped: ANTHROPIC_API_KEY, VOYAGE_API_KEY or DATABASE_URL secret not set."
+          if [ -z "$GEMINI_API_KEY" ] || [ -z "$DATABASE_URL" ]; then
+            echo "::notice::Eval skipped: GEMINI_API_KEY or DATABASE_URL secret not set."
             echo "run=false" >> "$GITHUB_OUTPUT"
           elif [ ! -f ../eval/baseline.json ]; then
             echo "::warning::Eval skipped: eval/baseline.json missing. Run run_eval.py --update-baseline and commit it."

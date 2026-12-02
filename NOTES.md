@@ -1,5 +1,23 @@
 # Notes and decisions
 
+## 2026-12-02: switched the default provider to Gemini's free tier
+
+The project has a $0 budget, and the Anthropic and Voyage APIs are pay-as-you-go. Gemini's free tier covers
+both the LLM (`gemini-3.8-flash`) and embeddings (`gemini-embedding-2`) with one key and no card. The Claude
+and Voyage providers are kept, so switching back is `LLM_PROVIDER=anthropic` / `EMBEDDING_PROVIDER=voyage`.
+
+- Structured output uses `generate_content` with `response_mime_type="application/json"` and
+  `response_json_schema=<Pydantic schema>`, validated with `model_validate_json`. Invalid JSON raises
+  `StructuredOutputError`, so the pipeline still retries once and then escalates.
+- `gemini-embedding-2` has no `task_type`. Queries are prefixed `task: search result | query:` and
+  documents `title: none | text:`, as Google's docs recommend. Vectors are truncated to 768 dims and
+  normalized client-side. The `chunks.embedding` column is `vector(768)`.
+- The SDK retries 429/5xx with exponential backoff (`HttpRetryOptions`). A 429 after the retries becomes a
+  503, but a 400 (for example a bad key) is raised as a real error.
+- Free-tier limits aren't published per model in the docs. `EVAL_PAUSE_S` paces the eval.
+- Free-tier terms: Google may use prompts and responses to improve products, and humans may review them.
+  Only public docs and the question are sent, never the email. Paid tier only for EEA/CH/UK users.
+
 ## 2026-12-02: initial backend
 
 **Providers.** Claude (`claude-opus-5-5`) handles triage, answers, ticket drafts and the eval judge, through

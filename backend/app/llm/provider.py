@@ -52,7 +52,7 @@ class AnthropicLLM:
             timeout=settings.llm_timeout_s,
             max_retries=settings.llm_max_retries,
         )
-        self.model = settings.llm_model
+        self.model = settings.resolved_llm_model
 
     def structured(self, *, system: str, user: str, schema: type[T], effort: str = "medium") -> LLMResult:
         a = self._anthropic
@@ -84,6 +84,112 @@ class AnthropicLLM:
         )
 
 
+# ---------------- Google Gemini (free tier) ----------------
+
+# Retry rate limits and server errors with exponential backoff before giving up with a 503.
+_RETRY_STATUSES = [429, 500, 502, 503, 504]
+
+
+def _gemini_client(settings: Settings):
+    from google import genai
+    from google.genai import types
+
+    return genai.Client(
+        api_key=settings.gemini_api_key or None,
+        http_options=types.HttpOptions(
+            timeout=int(settings.llm_timeout_s * 1000),  # milliseconds
+            retry_options=types.HttpRetryOptions(
+                attempts=settings.llm_max_retries + 1, initial_delay=2.0, max_delay=30.0,
+                http_status_codes=_RETRY_STATUSES,
+            ),
+        ),
+    )
+
+
+def _gemini_unavailable(exc: Exception) -> bool:
+    from google.genai import errors
+
+    if isinstance(exc, errors.ServerError):
+        return True
+    if isinstance(exc, errors.ClientError):
+        return getattr(exc, "code", None) == 429
+    # Network failures / timeouts surface as httpx errors.
+    return type(exc).__module__.startswith(("httpx", "httpcore"))
+
+
+class GeminiLLM:
+    def __init__(self, settings: Settings):
+        self.client = _gemini_client(settings)
+        self.model = settings.resolved_llm_model
+
+    def structured(self, *, system: str, user: str, schema: type[T], effort: str = "medium") -> LLMResult:
+        from google.genai import types
+
+        config = types.GenerateContentConfig(
+            system_instruction=system,
+            response_mime_type="application/json",
+            response_json_schema=schema.model_json_schema(),
+        )
+        try:
+            response = self.client.models.generate_content(model=self.model, contents=user, config=config)
+        except Exception as exc:
+            if _gemini_unavailable(exc):
+                raise ProviderUnavailable(str(exc)) from exc
+            raise
+
+        text = response.text or ""
+        try:
+            parsed = schema.model_validate_json(text)
+        except ValueError as exc:  # pydantic.ValidationError subclasses ValueError
+            reason = response.candidates[0].finish_reason if response.candidates else "no candidates"
+            raise StructuredOutputError(f"finish_reason={reason}: {exc}") from exc
+        usage = response.usage_metadata
+        return LLMResult(
+            parsed=parsed,
+            input_tokens=(usage.prompt_token_count or 0) if usage else 0,
+            output_tokens=((usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)) if usage else 0,
+        )
+
+
+class GeminiEmbedder:
+    """gemini-embedding-2 has no task_type; queries and documents use the documented prompt prefixes."""
+
+    BATCH = 100
+
+    def __init__(self, settings: Settings):
+        self.client = _gemini_client(settings)
+        self.model = settings.resolved_embedding_model
+        self.dim = settings.embedding_dim
+
+    @staticmethod
+    def format(text: str, kind: str) -> str:
+        if kind == "query":
+            return f"task: search result | query: {text}"
+        return f"title: none | text: {text}"
+
+    def embed(self, texts: list[str], *, kind: str) -> list[list[float]]:
+        from google.genai import types
+
+        out: list[list[float]] = []
+        config = types.EmbedContentConfig(output_dimensionality=self.dim)
+        for i in range(0, len(texts), self.BATCH):
+            batch = [self.format(t, kind) for t in texts[i : i + self.BATCH]]
+            try:
+                res = self.client.models.embed_content(model=self.model, contents=batch, config=config)
+            except Exception as exc:
+                if _gemini_unavailable(exc):
+                    raise ProviderUnavailable(str(exc)) from exc
+                raise
+            out.extend(_normalize(e.values) for e in res.embeddings)
+        return out
+
+
+def _normalize(v: list[float]) -> list[float]:
+    """Unit length, so cosine distance is meaningful even if the model doesn't normalize truncated vectors."""
+    n = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / n for x in v]
+
+
 # ---------------- Voyage embeddings ----------------
 
 class VoyageEmbedder:
@@ -94,7 +200,7 @@ class VoyageEmbedder:
 
         self._voyageai = voyageai
         self.client = voyageai.Client(api_key=settings.voyage_api_key or None, max_retries=settings.llm_max_retries)
-        self.model = settings.embedding_model
+        self.model = settings.resolved_embedding_model
         self.dim = settings.embedding_dim
 
     def embed(self, texts: list[str], *, kind: str) -> list[list[float]]:
@@ -156,6 +262,8 @@ class FakeLLM:
 
 
 def get_llm(settings: Settings) -> LLM:
+    if settings.llm_provider == "gemini":
+        return GeminiLLM(settings)
     if settings.llm_provider == "anthropic":
         return AnthropicLLM(settings)
     if settings.llm_provider == "fake":
@@ -164,6 +272,8 @@ def get_llm(settings: Settings) -> LLM:
 
 
 def get_embedder(settings: Settings) -> Embedder:
+    if settings.embedding_provider == "gemini":
+        return GeminiEmbedder(settings)
     if settings.embedding_provider == "voyage":
         return VoyageEmbedder(settings)
     if settings.embedding_provider == "fake":

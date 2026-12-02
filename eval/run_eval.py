@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -227,7 +228,9 @@ def main() -> int:
         cases = [c for c in cases if c.id in set(args.only)]
 
     results: list[CaseResult] = []
-    for case in cases:
+    for n, case in enumerate(cases):
+        if n and settings.eval_pause_s:
+            time.sleep(settings.eval_pause_s)  # stay under free-tier requests-per-minute
         print(f"[{case.id}] {case.question[:70]}", flush=True)
         try:
             res = answer_question(AskRequest(question=case.question, collection=args.collection), product, deps)
@@ -246,7 +249,7 @@ def main() -> int:
     summary = summarize(results)
     meta = {
         "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "model": settings.llm_model, "embedding_model": settings.embedding_model,
+        "model": settings.resolved_llm_model, "embedding_model": settings.resolved_embedding_model,
         "collection": args.collection,
         "ingested_commit": load_collections().get(args.collection, {}).get("ingested_commit"),
         "top_k": settings.top_k, "threshold": threshold,

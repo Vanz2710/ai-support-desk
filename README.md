@@ -39,10 +39,18 @@ Required environment variables (see `backend/.env.example`):
 
 | Variable | Purpose |
 |---|---|
-| `ANTHROPIC_API_KEY` | Answers, triage, ticket drafts, eval judge (`claude-opus-5-5` by default) |
-| `VOYAGE_API_KEY` | Embeddings (`voyage-3.5`, 1024 dims) |
-| `DATABASE_URL` | Supabase Postgres connection string |
+| `GEMINI_API_KEY` | Free tier. Answers, triage, ticket drafts and eval judge (`gemini-3.8-flash`), plus embeddings (`gemini-embedding-2`, 768 dims) |
+| `DATABASE_URL` | Supabase Postgres connection string (transaction pooler) |
 | `ADMIN_TOKEN` | Shared secret for `/tickets` and `/stats` (`X-Admin-Token` header) |
+
+Providers are swappable in `app/llm/provider.py`. Set `LLM_PROVIDER=anthropic` (Claude) or
+`EMBEDDING_PROVIDER=voyage` to use the paid alternatives, with no code changes. Changing the embedding
+size means changing `vector(N)` in `db/schema.sql` and re-ingesting.
+
+**Privacy note:** on Gemini's free tier, Google may use prompts and responses to improve its products,
+and human reviewers may read them. This project only sends public documentation and the user's question
+to the model, never the optional email. The chat page tells users not to enter personal information.
+Google's terms only allow paid services for users in the EEA, Switzerland and the UK.
 
 ## Set up the knowledge base
 

@@ -10,14 +10,16 @@ class Settings(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", extra="ignore", env_ignore_empty=True
     )
 
-    # Providers: "anthropic" / "voyage" for real runs, "fake" for offline tests.
-    llm_provider: str = "anthropic"
-    llm_model: str = "claude-opus-5-5"
-    embedding_provider: str = "voyage"
-    embedding_model: str = "voyage-3.5"
-    embedding_dim: int = 1024
+    # Providers: "gemini" (free tier, default), "anthropic" / "voyage" (paid), "fake" (offline tests).
+    llm_provider: str = "gemini"
+    embedding_provider: str = "gemini"
+    # Empty -> the provider's default (DEFAULT_MODELS below).
+    llm_model: str | None = None
+    embedding_model: str | None = None
+    # Must match vector(N) in db/schema.sql. Changing it means re-creating the chunks table and re-ingesting.
+    embedding_dim: int = 768
 
-    # Read by the provider SDKs directly; listed here so missing keys are easy to spot.
+    gemini_api_key: str | None = None
     anthropic_api_key: str | None = None
     voyage_api_key: str | None = None
 
@@ -34,6 +36,23 @@ class Settings(BaseSettings):
 
     # Shared secret for the dashboard endpoints (/tickets, /stats), sent as X-Admin-Token.
     admin_token: str | None = None
+
+    # Seconds to wait between eval cases (free-tier rate limits).
+    eval_pause_s: float = 0.0
+
+    @property
+    def resolved_llm_model(self) -> str:
+        return self.llm_model or DEFAULT_MODELS["llm"].get(self.llm_provider, "fake")
+
+    @property
+    def resolved_embedding_model(self) -> str:
+        return self.embedding_model or DEFAULT_MODELS["embedding"].get(self.embedding_provider, "fake")
+
+
+DEFAULT_MODELS = {
+    "llm": {"gemini": "gemini-3.8-flash", "anthropic": "claude-opus-5-5"},
+    "embedding": {"gemini": "gemini-embedding-2", "voyage": "voyage-3.5"},
+}
 
 
 @lru_cache

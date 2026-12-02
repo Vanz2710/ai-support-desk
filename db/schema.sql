@@ -1,6 +1,6 @@
 -- AI Support Desk schema for Supabase Postgres.
 -- Run once in the Supabase SQL editor (or psql). Safe to re-run.
--- EMBEDDING_DIM must match the vector size below (1024 for voyage-3.5).
+-- EMBEDDING_DIM must match the vector size below (768 for gemini-embedding-2; 1024 for voyage-3.5).
 
 create extension if not exists vector;
 
@@ -12,7 +12,7 @@ create table if not exists chunks (
   url           text not null,
   heading       text,
   content       text not null,
-  embedding     vector(1024) not null,
+  embedding     vector(768) not null,
   content_hash  text not null,
   ingested_at   timestamptz not null default now(),
   unique (collection, content_hash)
