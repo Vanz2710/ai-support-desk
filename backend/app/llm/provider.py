@@ -86,21 +86,25 @@ class AnthropicLLM:
 
 # ---------------- Google Gemini (free tier) ----------------
 
-# Retry rate limits and server errors with exponential backoff before giving up with a 503.
-_RETRY_STATUSES = [429, 500, 502, 503, 504]
+# Retry server errors with exponential backoff before giving up with a 503.
+_SERVER_ERRORS = [500, 502, 503, 504]
 
 
-def _gemini_client(settings: Settings):
+def _gemini_client(settings: Settings, *, retry_rate_limits: bool = True):
+    """retry_rate_limits=False for embeddings: free-tier quotas count every attempt, including rejected
+    ones, so quick SDK retries of a 429 burn the per-minute quota and it never recovers. Callers that
+    batch (ingest) wait for the window to reset instead."""
     from google import genai
     from google.genai import types
 
+    statuses = ([429] if retry_rate_limits else []) + _SERVER_ERRORS
     return genai.Client(
         api_key=settings.gemini_api_key or None,
         http_options=types.HttpOptions(
             timeout=int(settings.llm_timeout_s * 1000),  # milliseconds
             retry_options=types.HttpRetryOptions(
                 attempts=settings.llm_max_retries + 1, initial_delay=2.0, max_delay=30.0,
-                http_status_codes=_RETRY_STATUSES,
+                http_status_codes=statuses,
             ),
         ),
     )
@@ -157,7 +161,7 @@ class GeminiEmbedder:
     BATCH = 100
 
     def __init__(self, settings: Settings):
-        self.client = _gemini_client(settings)
+        self.client = _gemini_client(settings, retry_rate_limits=False)
         self.model = settings.resolved_embedding_model
         self.dim = settings.embedding_dim
 

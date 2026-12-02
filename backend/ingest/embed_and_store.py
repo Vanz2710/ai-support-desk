@@ -82,7 +82,7 @@ def _embed_with_backoff(embedder: Embedder, texts: list[str], retries: int = 3, 
 
 
 def ingest(name: str, chunks: list[Chunk], *, store: Store, embedder: Embedder,
-           batch: int = 90, pause_s: float = 0.0) -> dict:
+           batch: int = 80, pause_s: float = 0.0) -> dict:
     existing = store.existing_hashes(name)
     new = [c for c in chunks if c.content_hash not in existing]
     added = 0
@@ -105,7 +105,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--collection", required=True)
     parser.add_argument("--dry-run", action="store_true", help="Load and chunk only; print stats.")
-    parser.add_argument("--batch", type=int, default=90, help="Texts per embedding request.")
+    parser.add_argument("--batch", type=int, default=80, help="Texts per embedding request.")
     parser.add_argument("--pause", type=float, default=None,
                         help="Seconds between batches (default: 61 for the Gemini free tier, else 0).")
     args = parser.parse_args()
