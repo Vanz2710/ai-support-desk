@@ -51,3 +51,14 @@ wrong, and the rule or test added.
 - **Why wrong:** "Stable and listed" doesn't mean "usable on the free tier right now".
 - **Fix:** Probed the candidates live and switched the default to `gemini-3.5-flash-lite`, which answered
   every call in 1–5 s and triaged the test questions correctly. Rule: choose defaults from a live probe.
+
+## 2026-12-03: prompt example copied from the eval set
+
+- **What:** To fix multi-part retrieval, I added a `search_queries` example to the triage prompt that was
+  basically the failing eval question split in two ("protect endpoint require logged-in user", "test
+  endpoint with TestClient"). The model returned that example word for word.
+- **Why wrong:** A prompt tuned to the eval question makes the eval measure the prompt's memory, not the
+  system. The copied query also dropped the context that mattered ("test a *protected* endpoint").
+- **Fix:** Replaced it with an unrelated example (streaming + caching) that shows how to keep context in
+  each sub-query. Rule: prompt examples must never come from `eval/questions.jsonl`.
+

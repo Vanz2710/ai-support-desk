@@ -117,12 +117,18 @@ def summarize(results: list[CaseResult]) -> dict:
     }
 
 
-def regressions(summary: dict, baseline: dict) -> list[str]:
+# LLM outputs are not deterministic: borderline cases (e.g. multi-01) flip between answered and
+# escalated across identical runs. Allow a one-case wobble (1/25 outcomes, 1/16 citations) so CI
+# flags real regressions, not noise.
+TOLERANCE = 0.07
+
+
+def regressions(summary: dict, baseline: dict, tolerance: float = TOLERANCE) -> list[str]:
     out = []
     for m in GUARDED_METRICS:
         cur, base = summary.get(m), baseline.get(m)
-        if base is not None and (cur is None or cur < base):
-            out.append(f"{m}: {cur} < baseline {base}")
+        if base is not None and (cur is None or cur < base - tolerance):
+            out.append(f"{m}: {cur} < baseline {base} - tolerance {tolerance}")
     return out
 
 
@@ -171,9 +177,12 @@ def render_report(summary: dict, results: list[CaseResult], meta: dict) -> str:
 
 def _eval_store(database_url: str):
     """Reads chunks from Postgres; tickets and logs go to memory so the dashboard stays clean."""
+    import atexit
+
     from app.db import MemoryStore, PostgresStore
 
     pg = PostgresStore(database_url)
+    atexit.register(pg.close)  # otherwise the pool's worker threads hang on exit
 
     class EvalStore(MemoryStore):
         def search(self, collection, embedding, k):

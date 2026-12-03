@@ -39,7 +39,12 @@ def test_summary_and_regressions():
     s = summarize(results)
     assert s["outcome_accuracy"] == 0.5 and s["citation_correctness"] == 1.0 and s["faithfulness_avg"] == 5
     assert regressions(s, {"outcome_accuracy": 0.9, "citation_correctness": 1.0}) == [
-        "outcome_accuracy: 0.5 < baseline 0.9"]
+        "outcome_accuracy: 0.5 < baseline 0.9 - tolerance 0.07"]
+    # One flaky case out of 25 (0.96 vs 1.0) is within tolerance; two (0.92) is a regression.
+    assert regressions({"outcome_accuracy": 0.96, "citation_correctness": 1.0},
+                       {"outcome_accuracy": 1.0, "citation_correctness": 1.0}) == []
+    assert regressions({"outcome_accuracy": 0.92, "citation_correctness": 1.0},
+                       {"outcome_accuracy": 1.0, "citation_correctness": 1.0}) != []
     report = render_report(s, results, {"run_at": "t", "model": "m", "embedding_model": "e",
                                         "collection": "fastapi", "top_k": 6, "threshold": 0.4})
     assert "## Failures" in report and "### b" in report

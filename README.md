@@ -5,7 +5,8 @@ with citations, triages every request, escalates to a human ticket when it can't
 and reports volume and auto-resolution on a dashboard. Answer quality is measured by an evaluation suite
 that runs in CI.
 
-> Status: backend, ingestion and eval are in place. The Next.js chat page and dashboard are next.
+> Status: backend, ingestion and eval are in place. Latest eval: 25/25 outcomes, 100% citation correctness,
+> faithfulness 5.0/5 (see [eval/report.md](eval/report.md)). The Next.js chat page and dashboard are next.
 
 ## How a request flows
 
@@ -13,7 +14,7 @@ that runs in CI.
 question ─► triage (in scope? category, urgency)
               ├─ out of scope ───────────────► polite refusal, no ticket
               ├─ bug / feature / billing ────► ticket (summary + drafted reply)
-              └─ how-to ─► retrieve top-6 chunks (cosine ≥ threshold)
+              └─ how-to ─► retrieve top-6 chunks (cosine ≥ 0.62; multi-part questions searched per part)
                              ├─ nothing relevant ─► ticket
                              └─ generate answer (structured output, cites chunk ids)
                                    ├─ not answerable / no valid citation ─► ticket

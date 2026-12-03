@@ -53,11 +53,24 @@ so eval runs don't skew the dashboard.
 `X-Admin-Token`. The Next.js dashboard should call them from server-side route handlers, so the token never
 reaches the browser.
 
+**Similarity threshold (0.62).** Measured with `gemini-embedding-2` at 768 dims: the top chunk for every
+answerable eval question scores 0.71–0.82, and the 6th chunk at least 0.66. Off-topic questions (recipes,
+Spring Boot) score about 0.58. Questions the docs can't answer (`magic_cache`, "max concurrent requests") still
+score about 0.70, the same as real answers, so the threshold can't catch them. It only filters noise. The
+answer step (`answerable=false`, citation checks) is what escalates them, and the eval confirms it does.
+
+**Multi-part questions.** One embedding of "how do I protect an endpoint, and how do I test it?" filled the
+top 6 with security pages. Triage now also returns up to 3 `search_queries`, one per part (no extra LLM
+call). Each is embedded in the same API request and searched separately, and the results are interleaved, so
+every part gets chunks in the context.
+
+**Eval noise.** multi-01 flips between answered and escalated across identical runs, because the model has
+to judge whether combining a security page and a testing page "fully answers" the question. The baseline
+check allows a one-case drop (`TOLERANCE = 0.07`) so CI flags real regressions, not this noise.
+
 ## Open items
 
-- Ingest into Supabase, run the eval, tune `SIMILARITY_THRESHOLD` (default 0.45 is a guess), commit
-  `eval/baseline.json`.
-- Fill `expected_facts` for how-15 and `expected_url_contains` for how-11 after reading the cited pages.
 - Frontend: chat page + agent dashboard (Next.js App Router, TypeScript, Tailwind).
+- Deploy (Render + Vercel), and add `GEMINI_API_KEY` / `DATABASE_URL` as GitHub secrets so the CI eval runs.
 - Rate limiting on `/ask` before going public (each request costs several LLM calls).
 - Phase 2: n8n email → /triage.
