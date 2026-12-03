@@ -88,6 +88,11 @@ class TriageResult(BaseModel):
     in_scope: bool = Field(description="True if the request concerns the product (FastAPI) or its support.")
     category: Category
     urgency: Urgency
+    search_queries: list[str] = Field(
+        default_factory=list,
+        description="Only for questions with several distinct parts: one standalone documentation search "
+                    "query per part (at most 3). Empty for single-topic questions.",
+    )
 
 
 class GeneratedAnswer(BaseModel):

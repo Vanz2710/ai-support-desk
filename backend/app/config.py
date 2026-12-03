@@ -27,7 +27,9 @@ class Settings(BaseSettings):
     database_url: str | None = None
 
     top_k: int = 6
-    similarity_threshold: float = 0.45  # tune with eval/run_eval.py
+    # Tuned with eval/run_eval.py (gemini-embedding-2, 768 dims): relevant top-1 >= 0.71, off-topic ~0.58.
+    # Unanswerable in-scope questions also score ~0.70, so the answer step, not this, catches those.
+    similarity_threshold: float = 0.62
 
     llm_timeout_s: float = 60.0
     llm_max_retries: int = 2

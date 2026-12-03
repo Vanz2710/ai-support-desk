@@ -28,6 +28,7 @@ ESCALATED_MESSAGE = (
     "A member of the support team will follow up."
 )
 TICKET_CATEGORIES = {"bug_report", "feature_request", "account_or_billing"}
+MAX_SUB_QUERIES = 3  # each costs one embedding from the free-tier daily quota
 
 
 @dataclass
@@ -102,7 +103,8 @@ def answer_question(req: AskRequest, product: str, deps: Deps) -> AskResult:
         return finish("out_of_scope", tri, OUT_OF_SCOPE_MESSAGE.format(product=product))
 
     # 2. Retrieve (also for tickets, so the human agent sees relevant doc pages)
-    chunks = retrieve(req.question, req.collection, store=deps.store, embedder=deps.embedder,
+    queries = [q for q in tri.search_queries[:MAX_SUB_QUERIES] if q.strip()] or [req.question]
+    chunks = retrieve(queries, req.collection, store=deps.store, embedder=deps.embedder,
                       top_k=deps.top_k, threshold=deps.threshold)
 
     if tri.category in TICKET_CATEGORIES or not chunks:

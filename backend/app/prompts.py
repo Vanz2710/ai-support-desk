@@ -24,6 +24,10 @@ or about the account/billing of this support service. False for anything unrelat
   - high: production is down or money/data is at risk, or the user says it is urgent and blocking.
   - normal: a real problem or question without time pressure.
   - low: curiosity, nice-to-haves, feature requests.
+- search_queries: if the question asks about two or three clearly different things, write one short, \
+standalone search query per part. Each query must keep the context it depends on from the rest of \
+the question (e.g. "how do I stream a large file and then cache it?" -> "stream a large file response", \
+"cache a streamed file response"). Leave it empty for a single-topic question.
 """
 
 ANSWER_SYSTEM = """\
