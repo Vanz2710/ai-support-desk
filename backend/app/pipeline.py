@@ -23,6 +23,12 @@ OUT_OF_SCOPE_MESSAGE = (
     "Sorry, I can only help with questions about {product}. "
     "Please ask something about using {product}."
 )
+# Fixed text (not model-generated), so a greeting can never produce an ungrounded answer.
+SMALL_TALK_MESSAGE = (
+    "Hi! I'm the {product} support assistant. Ask me how to do something in {product} "
+    "(for example, how to add CORS or return a 404 error) and I'll answer from the official "
+    "documentation, with links. If I can't answer, I'll pass your question to the support team."
+)
 ESCALATED_MESSAGE = (
     "I couldn't answer this confidently from the documentation, so I've created a ticket. "
     "A member of the support team will follow up."
@@ -99,8 +105,9 @@ def answer_question(req: AskRequest, product: str, deps: Deps) -> AskResult:
         return escalate(TriageResult(in_scope=True, category="other", urgency="normal"))
 
     if not tri.in_scope:
+        message = SMALL_TALK_MESSAGE if tri.small_talk else OUT_OF_SCOPE_MESSAGE
         tri = TriageResult(in_scope=False, category="other", urgency=tri.urgency)
-        return finish("out_of_scope", tri, OUT_OF_SCOPE_MESSAGE.format(product=product))
+        return finish("out_of_scope", tri, message.format(product=product))
 
     # 2. Retrieve (also for tickets, so the human agent sees relevant doc pages)
     queries = [q for q in tri.search_queries[:MAX_SUB_QUERIES] if q.strip()] or [req.question]

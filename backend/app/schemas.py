@@ -87,6 +87,11 @@ class TriageResult(BaseModel):
     """Output of the triage call."""
 
     in_scope: bool = Field(description="True if the request concerns the product (FastAPI) or its support.")
+    small_talk: bool = Field(
+        default=False,
+        description="True only if the whole message is a greeting, thanks, goodbye or 'how are you'-style "
+                    "small talk with no actual question.",
+    )
     category: Category
     urgency: Urgency
     search_queries: list[str] = Field(

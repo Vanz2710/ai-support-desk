@@ -33,6 +33,14 @@ def test_out_of_scope_creates_no_ticket(make_deps, store):
     assert r.outcome == "out_of_scope"
     assert r.triage.category == "other"
     assert r.ticket_id is None and not store.tickets
+    assert r.answer.startswith("Sorry")
+
+
+def test_small_talk_gets_a_friendly_fixed_reply(make_deps, store):
+    deps = make_deps({TriageResult: [TriageResult(in_scope=False, small_talk=True, category="other", urgency="low")]})
+    r = ask(deps, "hello").response
+    assert r.outcome == "out_of_scope" and r.ticket_id is None and not store.tickets
+    assert r.answer.startswith("Hi!") and "FastAPI" in r.answer and r.citations == []
 
 
 @pytest.mark.parametrize("category", ["bug_report", "feature_request", "account_or_billing"])

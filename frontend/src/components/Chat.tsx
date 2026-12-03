@@ -158,7 +158,8 @@ export function Chat() {
 const OUTCOME_STYLE = {
   answered: { label: "Answered from the docs", cls: "bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200" },
   escalated: { label: "Sent to a human", cls: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200" },
-  out_of_scope: { label: "Out of scope", cls: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
+  // No badge: the reply itself explains (a refusal, or a friendly hello for small talk).
+  out_of_scope: null,
 } as const;
 
 function AssistantTurn({ r }: { r: AskResponse }) {
@@ -166,7 +167,7 @@ function AssistantTurn({ r }: { r: AskResponse }) {
   return (
     <article className="rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
       <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-        <span className={`rounded-full px-2.5 py-1 font-medium ${style.cls}`}>{style.label}</span>
+        {style && <span className={`rounded-full px-2.5 py-1 font-medium ${style.cls}`}>{style.label}</span>}
         {r.outcome !== "out_of_scope" && (
           <span className="text-zinc-500">
             {CATEGORY_LABELS[r.triage.category]} · {r.triage.urgency} urgency

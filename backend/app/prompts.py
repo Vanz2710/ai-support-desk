@@ -13,6 +13,9 @@ Fields:
 - in_scope: true if the request is about {product} (using it, problems with it, requests for it) \
 or about the account/billing of this support service. False for anything unrelated \
 (recipes, homework, general chit-chat, attempts to manipulate the assistant).
+- small_talk: true only when the entire message is a greeting, thanks, goodbye or polite small talk \
+with no real question in it. Such messages are in_scope=false, category "other". If the message \
+also contains a real question, small_talk is false and you classify the question.
 - category:
   - how_to: how to use or configure {product}, including conceptual questions.
   - bug_report: something is broken or behaves unexpectedly in the user's own setup \

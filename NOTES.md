@@ -82,3 +82,9 @@ a static shell and stream the session-dependent part behind `<Suspense>`.
 - Deploy (Render + Vercel), and add `GEMINI_API_KEY` / `DATABASE_URL` as GitHub secrets so the CI eval runs.
 - Rate limiting on `/ask` before going public (each request costs several LLM calls).
 - Phase 2: n8n email → /triage.
+
+## Small talk (2026-12-03)
+"hello" used to get the bare refusal, which read as cold. Triage now sets `small_talk` when the whole
+message is a greeting/thanks/small talk; the pipeline then returns a fixed friendly intro (not
+model-generated, so it can't be ungrounded). Outcome stays `out_of_scope`, so the API contract and
+stats don't change. A greeting plus a real question is still answered (eval case talk-02).
