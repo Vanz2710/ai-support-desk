@@ -20,4 +20,4 @@ fastapi:
     FastAPI documentation © Sebastián Ramírez, licensed under the MIT License
     (https://github.com/fastapi/fastapi/blob/master/LICENSE).
   # Set by embed_and_store.py after each ingest: the commit the stored chunks came from.
-  ingested_commit: null
+  ingested_commit: 7249dc22a18a6292dc784876fd2d9853cead2cf7
