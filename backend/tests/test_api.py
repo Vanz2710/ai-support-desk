@@ -19,6 +19,13 @@ def client(make_deps, store):
     app.dependency_overrides.clear()
 
 
+@pytest.mark.parametrize("email", ["string", "no-at-sign.com", "a@b", "two words@x.com"])
+def test_ask_rejects_malformed_email(client, email):
+    c = client({})
+    r = c.post("/ask", json={"question": "How do I add CORS?", "collection": "fastapi", "email": email})
+    assert r.status_code == 422
+
+
 def test_health():
     assert TestClient(app).get("/health").json() == {"status": "ok"}
 

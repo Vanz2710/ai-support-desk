@@ -16,7 +16,8 @@ TicketStatus = Literal["open", "in_progress", "resolved"]
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     collection: str = "fastapi"
-    email: str | None = Field(default=None, max_length=320)
+    # Shape check only (something@domain.tld); the frontend applies the same rule.
+    email: str | None = Field(default=None, max_length=320, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 class Citation(BaseModel):
