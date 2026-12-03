@@ -6,7 +6,8 @@ and reports volume and auto-resolution on a dashboard. Answer quality is measure
 that runs in CI.
 
 > Status: backend, ingestion and eval are in place. Latest eval: 25/25 outcomes, 100% citation correctness,
-> faithfulness 5.0/5 (see [eval/report.md](eval/report.md)). The Next.js chat page and dashboard are next.
+> faithfulness 5.0/5 (see [eval/report.md](eval/report.md)). The Next.js chat page and agent dashboard
+> run locally; deployment is next.
 
 ## How a request flows
 
@@ -54,7 +55,15 @@ pytest -q                      # offline tests, fake providers
 uvicorn app.main:app --reload  # then open http://127.0.0.1:8000/docs
 ```
 
-Required environment variables (see `backend/.env.example`):
+Frontend (second terminal, backend running):
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env.local   # first time only; set BACKEND_URL, ADMIN_TOKEN, DASHBOARD_PASSWORD
+npm run dev                          # chat at http://localhost:3000, dashboard at /dashboard
+```
+
+Required backend environment variables (see `backend/.env.example`):
 
 | Variable | Purpose |
 |---|---|

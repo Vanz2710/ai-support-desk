@@ -68,9 +68,17 @@ every part gets chunks in the context.
 to judge whether combining a security page and a testing page "fully answers" the question. The baseline
 check allows a one-case drop (`TOLERANCE = 0.07`) so CI flags real regressions, not this noise.
 
+**Frontend.** The chat page calls a same-origin route handler (`/api/ask`) that proxies to the backend,
+so the backend URL stays server-side and no CORS setup is needed in production. The dashboard is behind a
+password page; the session cookie is an HMAC of the password keyed with `ADMIN_TOKEN`, and every Server
+Action re-checks it. Next.js 16.5 prerenders by default (Cache Components), so pages that read cookies keep
+a static shell and stream the session-dependent part behind `<Suspense>`.
+
+**Email validation.** The backend now rejects emails without a basic `x@y.z` shape (422). Swagger's default
+`"string"` had been stored as a follow-up address on a ticket.
+
 ## Open items
 
-- Frontend: chat page + agent dashboard (Next.js App Router, TypeScript, Tailwind).
 - Deploy (Render + Vercel), and add `GEMINI_API_KEY` / `DATABASE_URL` as GitHub secrets so the CI eval runs.
 - Rate limiting on `/ask` before going public (each request costs several LLM calls).
 - Phase 2: n8n email → /triage.

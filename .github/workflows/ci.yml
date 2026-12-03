@@ -12,8 +12,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -23,6 +23,24 @@ jobs:
         run: ruff check . ../eval
       - name: Unit tests
         run: pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type-check and build
+        run: npm run build
 
   eval:
     # Calls the real LLM + database. Skipped (with a notice) when secrets or a baseline are missing,
@@ -38,7 +56,7 @@ jobs:
       SIMILARITY_THRESHOLD: ${{ vars.SIMILARITY_THRESHOLD }}
       EVAL_PAUSE_S: ${{ vars.EVAL_PAUSE_S }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check prerequisites
         id: pre
         run: |
@@ -51,7 +69,7 @@ jobs:
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.pre.outputs.run == 'true'
         with:
           python-version: "3.11"
@@ -62,7 +80,7 @@ jobs:
       - name: Run eval against baseline
         if: steps.pre.outputs.run == 'true'
         run: python ../eval/run_eval.py --check
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && steps.pre.outputs.run == 'true'
         with:
           name: eval-report
