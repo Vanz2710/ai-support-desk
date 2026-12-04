@@ -1,7 +1,9 @@
 from pathlib import Path
 
-from ingest.chunk import MAX_TOKENS, approx_tokens, chunk_document, split_blocks
-from ingest.embed_and_store import record_commit
+from app.db import MemoryStore
+from app.llm.provider import FakeEmbedder
+from ingest.chunk import MAX_TOKENS, Chunk, approx_tokens, chunk_document, split_blocks
+from ingest.embed_and_store import ingest, record_commit
 from ingest.load_markdown import Document, clean, doc_url, inline_includes, load_collection, split_anchor
 
 BASE = "https://fastapi.tiangolo.com/"
@@ -98,3 +100,15 @@ def test_record_commit_keeps_comments(tmp_path):
     assert "# comment" in text
     assert "fastapi:\n  product: FastAPI\n  ingested_commit: abc123" in text
     assert "other:\n  ingested_commit: null" in text
+
+
+def test_intro_chunk_stores_page_title_as_heading_without_changing_its_hash():
+    intro = Chunk(doc_path="tutorial/cors.md", title="CORS", url=BASE + "tutorial/cors/", heading=None,
+                  anchor=None, content="Intro text.")
+    hash_before = intro.content_hash
+    store = MemoryStore()
+    assert ingest("fastapi", [intro], store=store, embedder=FakeEmbedder(64))["added"] == 1
+    [stored] = store.chunks.values()
+    assert stored.heading == "CORS" and stored.content_hash == hash_before
+    # Re-ingesting finds the same hash: nothing is re-embedded.
+    assert ingest("fastapi", [intro], store=store, embedder=FakeEmbedder(64))["added"] == 0

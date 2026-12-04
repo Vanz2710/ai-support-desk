@@ -48,3 +48,8 @@ def test_summary_and_regressions():
     report = render_report(s, results, {"run_at": "t", "model": "m", "embedding_model": "e",
                                         "collection": "fastapi", "top_k": 6, "threshold": 0.4})
     assert "## Failures" in report and "### b" in report
+    assert "## Threshold calibration" not in report  # no scores recorded
+    results[0].top_similarity, results[1].top_similarity = 0.81, 0.55
+    report = render_report(s, results, {"run_at": "t", "model": "m", "embedding_model": "e",
+                                        "collection": "fastapi", "top_k": 6, "threshold": 0.62})
+    assert "| answered | 1 | 0.810 | 0.810 |" in report and "| out_of_scope | 1 | 0.550 | 0.550 |" in report

@@ -45,8 +45,15 @@ create table if not exists request_log (
   outcome        text not null check (outcome in ('answered', 'escalated', 'out_of_scope')),
   latency_ms     integer not null,
   input_tokens   integer not null default 0,
-  output_tokens  integer not null default 0
+  output_tokens  integer not null default 0,
+  retrieved_chunk_ids  bigint[] not null default '{}',
+  top_similarity       real          -- best retrieval score; null when retrieval didn't run
 );
+
+-- Migrations for databases created before these columns/rules existed (no-ops otherwise).
+alter table request_log add column if not exists retrieved_chunk_ids bigint[] not null default '{}';
+alter table request_log add column if not exists top_similarity real;
+update chunks set heading = title where heading is null;
 
 create index if not exists request_log_created_idx on request_log (created_at desc);
 

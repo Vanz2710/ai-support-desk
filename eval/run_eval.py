@@ -66,6 +66,7 @@ class CaseResult:
     unsupported_claims: list[str] = field(default_factory=list)
     answer: str | None = None
     latency_ms: int = 0
+    top_similarity: float | None = None  # best question-to-chunk score, for threshold calibration
     error: str | None = None
 
 
@@ -132,6 +133,25 @@ def regressions(summary: dict, baseline: dict, tolerance: float = TOLERANCE) -> 
     return out
 
 
+def calibration_lines(results: list[CaseResult], threshold: float) -> list[str]:
+    """Top question-to-chunk similarity grouped by expected outcome. Chunk-to-chunk scores run higher
+    and must not be used to set the threshold."""
+    groups: dict[str, list[float]] = {}
+    for r in results:
+        if r.top_similarity is not None:
+            groups.setdefault(r.expected_outcome, []).append(r.top_similarity)
+    if not groups:
+        return []
+    lines = ["", "## Threshold calibration", "",
+             f"Top similarity per question (current threshold {threshold}). Answerable questions should sit "
+             "above it, off-topic ones below.", "",
+             "| expected outcome | n | min | max |", "|---|---|---|---|"]
+    for outcome in sorted(groups):
+        v = groups[outcome]
+        lines.append(f"| {outcome} | {len(v)} | {min(v):.3f} | {max(v):.3f} |")
+    return lines
+
+
 def render_report(summary: dict, results: list[CaseResult], meta: dict) -> str:
     def fmt(v):
         return "–" if v is None else ("✅" if v is True else "❌" if v is False else str(v))
@@ -146,13 +166,15 @@ def render_report(summary: dict, results: list[CaseResult], meta: dict) -> str:
     ]
     lines += [f"| {k} | {fmt(v)} |" for k, v in summary.items()]
     lines += ["", "## Cases", "",
-              "| id | outcome (expected) | category (expected) | facts | citation | faithfulness | latency ms |",
-              "|---|---|---|---|---|---|---|"]
+              "| id | outcome (expected) | category (expected) | facts | citation | faithfulness | top sim "
+              "| latency ms |",
+              "|---|---|---|---|---|---|---|---|"]
     for r in results:
         oc = f"{fmt(r.outcome_ok)} {r.outcome} ({r.expected_outcome})"
         cat = f"{fmt(r.category_ok)} {r.category} ({r.expected_category})"
         lines.append(f"| {r.id} | {oc} | {cat} | {fmt(r.facts_ok)} | {fmt(r.citation_ok)} | "
-                     f"{fmt(r.faithfulness)} | {r.latency_ms} |")
+                     f"{fmt(r.faithfulness)} | {fmt(r.top_similarity)} | {r.latency_ms} |")
+    lines += calibration_lines(results, meta["threshold"])
     failures = [r for r in results if r.error or not r.outcome_ok or r.facts_ok is False
                 or r.citation_ok is False or (r.faithfulness is not None and r.faithfulness < 4)]
     if failures:
@@ -189,6 +211,13 @@ def _eval_store(database_url: str):
             return pg.search(collection, embedding, k)
 
     return EvalStore()
+
+
+def probe_top_similarity(deps, question: str, collection: str) -> float | None:
+    from app.retrieval import retrieve
+
+    return retrieve([question], collection, store=deps.store, embedder=deps.embedder,
+                    top_k=1, threshold=1.0).top_similarity
 
 
 def judge(llm, question: str, answer: str, chunks) -> tuple[int, list[str]]:
@@ -246,13 +275,17 @@ def main() -> int:
             r = res.response
             result = score_case(case, r.outcome, r.triage.category, r.answer, [c.url for c in r.citations])
             result.latency_ms = r.latency_ms
+            result.top_similarity = res.top_similarity
+            if result.top_similarity is None:  # /ask skipped retrieval (out of scope); probe once anyway
+                result.top_similarity = probe_top_similarity(deps, case.question, args.collection)
             if r.outcome == "answered" and not args.no_judge:
                 result.faithfulness, result.unsupported_claims = judge(llm, case.question, r.answer or "", res.chunks)
         except Exception as exc:  # keep going; the case counts as failed
             result = score_case(case, "error", "error", None, [])
             result.error = f"{type(exc).__name__}: {exc}"
         print(f"    -> {result.outcome} | outcome {'ok' if result.outcome_ok else 'FAIL'}"
-              f" | citation {result.citation_ok} | faith {result.faithfulness}", flush=True)
+              f" | citation {result.citation_ok} | faith {result.faithfulness}"
+              f" | top sim {result.top_similarity}", flush=True)
         results.append(result)
 
     summary = summarize(results)

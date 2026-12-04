@@ -5,9 +5,18 @@ queries from triage. One search for the whole question tends to fill top-k with 
 each query is searched separately and the results are interleaved: every part gets its best chunks in.
 """
 
+from dataclasses import dataclass
+
 from app.db import Store
 from app.llm.provider import Embedder
 from app.schemas import RetrievedChunk
+
+
+@dataclass
+class Retrieval:
+    chunks: list[RetrievedChunk]  # above the threshold, interleaved, at most top_k
+    # Best score over all hits, including ones below the threshold. Logged and reported for calibration.
+    top_similarity: float | None
 
 
 def retrieve(
@@ -18,13 +27,12 @@ def retrieve(
     embedder: Embedder,
     top_k: int,
     threshold: float,
-) -> list[RetrievedChunk]:
+) -> Retrieval:
     vectors = embedder.embed(queries, kind="query")  # one API call for all queries
-    per_query = [
-        [h for h in store.search(collection, vec, top_k) if h.similarity >= threshold]
-        for vec in vectors
-    ]
-    return _interleave(per_query, top_k)
+    raw = [store.search(collection, vec, top_k) for vec in vectors]
+    top = max((h.similarity for hits in raw for h in hits), default=None)
+    per_query = [[h for h in hits if h.similarity >= threshold] for hits in raw]
+    return Retrieval(chunks=_interleave(per_query, top_k), top_similarity=top)
 
 
 def _interleave(lists: list[list[RetrievedChunk]], limit: int) -> list[RetrievedChunk]:

@@ -19,9 +19,17 @@ def test_interleave_round_robins_and_dedupes():
 
 
 def test_each_sub_query_gets_its_own_best_chunk(store, embedder):
-    hits = retrieve(QUERIES, "fastapi",
-                    store=store, embedder=embedder, top_k=2, threshold=0.2)
-    assert {h.title for h in hits} == {"Handling Errors", "CORS"}
+    found = retrieve(QUERIES, "fastapi",
+                     store=store, embedder=embedder, top_k=2, threshold=0.2)
+    assert {h.title for h in found.chunks} == {"Handling Errors", "CORS"}
+    assert found.top_similarity == max(h.similarity for h in found.chunks)
+
+
+def test_top_similarity_is_kept_when_nothing_passes_the_threshold(store, embedder):
+    found = retrieve(["CORSMiddleware React frontend"], "fastapi",
+                     store=store, embedder=embedder, top_k=6, threshold=0.999)
+    assert found.chunks == []
+    assert found.top_similarity is not None and 0 < found.top_similarity < 0.999
 
 
 def test_pipeline_uses_triage_search_queries(make_deps, store):

@@ -32,6 +32,8 @@ class LogEntry:
     latency_ms: int
     input_tokens: int
     output_tokens: int
+    retrieved_chunk_ids: list[int] = field(default_factory=list)
+    top_similarity: float | None = None  # None when retrieval didn't run (out of scope)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -247,13 +249,14 @@ class PostgresStore:
 
     def log_request(self, entry: LogEntry) -> None:
         sql = """
-            insert into request_log (created_at, collection, category, outcome, latency_ms, input_tokens, output_tokens)
-            values (%s, %s, %s, %s, %s, %s, %s)
+            insert into request_log (created_at, collection, category, outcome, latency_ms, input_tokens,
+                                     output_tokens, retrieved_chunk_ids, top_similarity)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         e = entry
         with self.pool.connection() as conn:
             conn.execute(sql, (e.created_at, e.collection, e.category, e.outcome, e.latency_ms,
-                               e.input_tokens, e.output_tokens))
+                               e.input_tokens, e.output_tokens, e.retrieved_chunk_ids, e.top_similarity))
 
     def stats(self) -> Stats:
         with self.pool.connection() as conn:

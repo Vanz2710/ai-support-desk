@@ -93,7 +93,10 @@ def ingest(name: str, chunks: list[Chunk], *, store: Store, embedder: Embedder,
         vectors = _embed_with_backoff(embedder, [embedding_text(c) for c in part])
         added += store.upsert_chunks([
             ChunkRecord(collection=name, doc_path=c.doc_path, title=c.title, url=c.cite_url,
-                        heading=c.heading, content=c.content, content_hash=c.content_hash, embedding=v)
+                        # Intro sections have no sub-heading: store the page title. The hash and the
+                        # embedded text keep heading=None, so existing chunks are not re-embedded.
+                        heading=c.heading or c.title, content=c.content, content_hash=c.content_hash,
+                        embedding=v)
             for c, v in zip(part, vectors, strict=True)
         ])
         print(f"  embedded {min(i + batch, len(new))}/{len(new)}", flush=True)

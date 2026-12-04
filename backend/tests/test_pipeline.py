@@ -24,7 +24,9 @@ def test_answered_with_citations(make_deps, store):
     assert r.citations[0].url.endswith("handling-errors/#use-httpexception")
     assert r.citations[0].heading == "Use HTTPException"
     assert r.ticket_id is None
-    assert store.logs[-1].outcome == "answered"
+    log = store.logs[-1]
+    assert log.outcome == "answered" and errors_id in log.retrieved_chunk_ids
+    assert log.top_similarity is not None and log.top_similarity >= 0.2
 
 
 def test_out_of_scope_creates_no_ticket(make_deps, store):
@@ -34,6 +36,8 @@ def test_out_of_scope_creates_no_ticket(make_deps, store):
     assert r.triage.category == "other"
     assert r.ticket_id is None and not store.tickets
     assert r.answer.startswith("Sorry")
+    # Retrieval never ran: nothing embedded, nothing logged as retrieved.
+    assert store.logs[-1].retrieved_chunk_ids == [] and store.logs[-1].top_similarity is None
 
 
 def test_small_talk_gets_a_friendly_fixed_reply(make_deps, store):
@@ -59,6 +63,8 @@ def test_no_chunks_above_threshold_escalates(make_deps, store):
     r = ask(deps, "How do I use the fastapi.magic_cache decorator?").response
     assert r.outcome == "escalated" and r.ticket_id in store.tickets
     assert store.tickets[r.ticket_id].retrieved_chunk_ids == []
+    # The best score is still logged, so the threshold can be calibrated from real traffic.
+    assert store.logs[-1].top_similarity is not None and store.logs[-1].top_similarity < 0.99
 
 
 def test_not_answerable_escalates(make_deps, store):

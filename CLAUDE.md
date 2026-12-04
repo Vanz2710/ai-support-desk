@@ -24,7 +24,9 @@ The engine is collection-based so more knowledge bases can be added later (e.g. 
 ## Stack
 - Backend: Python 3.11+, FastAPI, Pydantic v2
 - Database: Supabase Postgres + pgvector (chunks, tickets, request logs)
-- LLM + embeddings: behind `llm/provider.py` so the provider can be swapped (env-configured)
+- LLM + embeddings: behind `llm/provider.py` so the provider can be swapped (env-configured).
+  Default: Gemini free tier — `gemini-3.5-flash-lite` (LLM) and `gemini-embedding-2` at 768 dims
+  (embeddings). Ingestion and queries must use the same embedding model and dimension.
 - Frontend: Next.js (App Router) + TypeScript + Tailwind — chat page + agent dashboard
 - Automation (phase 2): n8n — email inbox → /triage → reply or ticket
 - Deploy: backend on Render, frontend on Vercel
@@ -44,7 +46,7 @@ backend/
     db.py               # Store: Postgres+pgvector, in-memory for tests
     collections.py      # reads ingest/collections.yaml
     config.py           # env settings
-    llm/provider.py     # Anthropic LLM, Voyage embeddings, fakes for tests
+    llm/provider.py     # Gemini (default, free tier); Anthropic/Voyage optional; fakes for tests
     schemas.py
   pyproject.toml
   ingest/
@@ -67,11 +69,13 @@ NOTES.md
 ```
 
 ## Data model (Supabase)
-- `chunks(id, collection, doc_path, title, url, heading, content, embedding vector, content_hash, ingested_at)`
+- `chunks(id, collection, doc_path, title, url, heading, content, embedding vector(768), content_hash, ingested_at)`
+  — `heading` falls back to the page title for intro sections; unique `(collection, content_hash)`;
+  HNSW index on `embedding` with `vector_cosine_ops`
 - `tickets(id, created_at, status[open|in_progress|resolved], category, urgency, question, summary,
   draft_reply, user_email null, retrieved_chunk_ids)`
 - `request_log(id, created_at, collection, category, outcome[answered|escalated|out_of_scope],
-  latency_ms, input_tokens, output_tokens)`
+  latency_ms, input_tokens, output_tokens, retrieved_chunk_ids, top_similarity)`
 
 ## API contract
 `POST /ask` → `{ "question": string, "collection": "fastapi", "email": string|null }`
@@ -96,7 +100,11 @@ Response:
 
 ## Retrieval
 - Heading-aware chunks, ~500–800 tokens, ~100-token overlap; code blocks never split mid-block.
-- Top-k = 6, cosine similarity, threshold tuned with the eval set. Below threshold → escalate.
+- Top-k = 6, cosine similarity, always filtered by collection. Below threshold → escalate.
+- Use the cosine distance operator `<=>` (matches the HNSW `vector_cosine_ops` index); never `<->` or `<#>`.
+  similarity = 1 - (embedding <=> query_embedding).
+- The threshold is config (`SIMILARITY_THRESHOLD`), calibrated from question-to-chunk scores in the eval
+  report — never from chunk-to-chunk scores, which run high.
 
 ## Error handling
 - LLM/embedding timeout or 429: retry with exponential backoff (max 2), then HTTP 503 with a friendly message.

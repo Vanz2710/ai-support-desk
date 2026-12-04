@@ -77,6 +77,53 @@ a static shell and stream the session-dependent part behind `<Suspense>`.
 **Email validation.** The backend now rejects emails without a basic `x@y.z` shape (422). Swagger's default
 `"string"` had been stored as a follow-up address on a ticket.
 
+## Verified ingestion state (4 Dec 2026)
+
+Checked directly in Supabase. Do not change these without asking the project owner.
+
+- **Rows:** `chunks` has 1,091 rows (collection `fastapi`), and all 1,091 have embeddings. The 429 errors
+  during the 2 Dec ingest left no gaps.
+- **Embeddings:** Gemini `gemini-embedding-2`, truncated to **768** dims (`vector(768)`) and normalized.
+  The same model and dimension (`EMBEDDING_MODEL`/`EMBEDDING_DIM`, defaults in `app/config.py`) are used
+  for ingestion and for queries. Changing either means recreating the table and re-ingesting.
+- **Code in chunks:** 581 chunks have ``` code blocks and 382 contain `from fastapi import`. None contain
+  an unresolved `docs_src` include. Don't change how `load_markdown.py` resolves includes.
+- **URLs:** citations map to `fastapi.tiangolo.com` with section anchors, e.g. `/tutorial/cors/#use-corsmiddleware`.
+- **Indexes:**
+  - `chunks_pkey (id)`
+  - `chunks_collection_content_hash_key`: unique `(collection, content_hash)`, so re-ingesting can't duplicate rows.
+  - `chunks_collection_idx (collection)`
+  - `chunks_embedding_hnsw`: HNSW with `vector_cosine_ops`.
+- **Sanity check:** a similarity search seeded with a CORS chunk returned only CORS sections, in a sensible
+  order, scoring 0.80–0.87.
+
+**Retrieval rules:**
+- Search uses `<=>` (cosine distance, so the HNSW index is used), never `<->` or `<#>`.
+- Similarity is `1 - (embedding <=> query)`.
+- Search is always filtered by `collection`.
+- Top-k is 6.
+
+**Threshold calibration:** the threshold is config (`SIMILARITY_THRESHOLD`, currently 0.62). Chunk-to-chunk
+scores (0.80–0.87 above) run higher than question-to-chunk scores, so they must not be used to set it.
+
+The eval report now has a "top sim" column and a calibration table, grouped by expected outcome. Out-of-scope
+cases get one probe search for this, because /ask skips retrieval for them. `request_log` also stores
+`top_similarity` and `retrieved_chunk_ids` for every request, so real traffic can be used for calibration too.
+
+First readings via /ask (4 Dec):
+
+| Question | Outcome | Top similarity |
+|---|---|---|
+| CORS for a React frontend | answered, cites `/tutorial/cors/#use-corsmiddleware` | 0.764 |
+| `fastapi.magic_cache` | escalated by the answer step (the API isn't in the docs) | 0.695 |
+| nasi lemak recipe (probe) | out_of_scope | 0.576 |
+
+**Null headings:**
+- 155 intro chunks had `heading = NULL`. They were backfilled with the page title.
+- Ingest now stores `heading or title`. The content hash and the embedded text still use the original heading,
+  so re-ingesting re-embeds nothing.
+- `db/schema.sql` carries idempotent migrations for this and for the new `request_log` columns.
+
 ## Open items
 
 - Deploy (Render + Vercel), and add `GEMINI_API_KEY` / `DATABASE_URL` as GitHub secrets so the CI eval runs.
