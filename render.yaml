@@ -1,0 +1,24 @@
+# Render blueprint for the FastAPI backend (free plan).
+# Secrets are marked sync: false, so Render asks for them in the dashboard; they never live in git.
+services:
+  - type: web
+    name: ai-support-desk-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install .
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_TOKEN
+        sync: false
+      # Set to the Vercel URL once the frontend is live (the chat page proxies server-side, so this is a backstop).
+      - key: CORS_ORIGINS
+        sync: false
