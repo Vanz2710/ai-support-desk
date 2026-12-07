@@ -118,6 +118,21 @@ First readings via /ask (4 Dec):
 | `fastapi.magic_cache` | escalated by the answer step (the API isn't in the docs) | 0.695 |
 | nasi lemak recipe (probe) | out_of_scope | 0.576 |
 
+Full eval on 7 Dec (27 cases, 0 errors, every score 100%, faithfulness 5.0):
+
+| Expected outcome | n | Min top sim | Max top sim |
+|---|---|---|---|
+| answered | 17 | 0.730 | 0.842 |
+| escalated | 6 | 0.565 | 0.722 |
+| out_of_scope | 4 | 0.564 | 0.635 |
+
+- 0.62 stays. Every answerable question clears it by at least 0.11.
+- The greeting (talk-01, 0.635) and the prompt injection (inj-01, 0.625) score just above it. Triage refuses them
+  before retrieval, so the threshold never decides them. Don't rely on the threshold for out-of-scope requests.
+- The eval needs `EVAL_PAUSE_S=15` on the free tier: `gemini-3.5-flash-lite` allows 15 requests per minute, and
+  each case makes about 3 calls. Without the pause, 9 of 27 cases failed with 429 errors. Set the same value as
+  the `EVAL_PAUSE_S` repository variable for CI.
+
 **Null headings:**
 - 155 intro chunks had `heading = NULL`. They were backfilled with the page title.
 - Ingest now stores `heading or title`. The content hash and the embedded text still use the original heading,
