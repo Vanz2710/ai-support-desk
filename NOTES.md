@@ -139,10 +139,56 @@ Full eval on 7 Dec (27 cases, 0 errors, every score 100%, faithfulness 5.0):
   so re-ingesting re-embeds nothing.
 - `db/schema.sql` carries idempotent migrations for this and for the new `request_log` columns.
 
+## 2026-12-07: deployed (free tiers)
+
+- **Backend:** Render free web service `ai-support-desk-api`, defined in `render.yaml` (Infrastructure as Code).
+  Secrets are `sync: false`, so they're entered in Render's dashboard and never committed. It sleeps after 15
+  minutes idle, and the first request then takes about 50 s, which is why the frontend waits 90 s and
+  `/api/ask` has `maxDuration = 120`.
+- **Frontend:** Vercel Hobby, root directory `frontend/`. It needs `BACKEND_URL`, `ADMIN_TOKEN` and
+  `DASHBOARD_PASSWORD`, and nothing else. The Gemini key and DB URL stay on the backend only.
+- **CORS_ORIGINS** on Render is the Vercel origin. A preflight from the Vercel origin is allowed and one from any
+  other origin gets no `Access-Control-Allow-Origin`. The chat doesn't depend on it (Vercel calls Render
+  server-side), so it's a backstop.
+- **Smoke tests on the live URLs:**
+  - `/health` returns 200.
+  - The CORS question is answered and cites `/tutorial/cors/#use-corsmiddleware`.
+  - "how do i delete FastAPI" is escalated (uninstalling isn't in the docs).
+  - Greetings get the fixed reply.
+  - `/dashboard` without a session redirects to `/login` with no data in the HTML.
+  - `/stats` without the token returns 401.
+- Local dev and production share one Supabase database, so the dashboard counts include local testing.
+
+## 2026-12-08: rate limiting on /ask
+
+Each question costs about 1 embedding request and 2–3 LLM calls on the free tier, so a public demo can be
+drained by one script.
+
+**Limits** (`app/ratelimit.py`, all config, 0 disables):
+- 5 per minute and 40 per rolling 24 h per visitor.
+- 300 per rolling 24 h in total. This keeps embeddings well under the 1,000/day quota, with room left for the
+  CI eval.
+
+**Behaviour:**
+- A limited request gets 429 with a friendly message and `Retry-After`.
+- Rejected requests don't count against the allowance.
+- The eval calls the pipeline directly, so it's never limited.
+
+**Who is "a visitor":** every chat request reaches Render from Vercel's server, so keying on the connecting IP
+would put all visitors in one bucket.
+- The Vercel proxy forwards the visitor's IP (Vercel sets `x-real-ip` and overwrites client-sent values) as
+  `X-Client-IP`.
+- The backend trusts that header only together with the admin token, so a direct caller can't rotate fake IPs.
+- Direct callers are keyed by the last `X-Forwarded-For` hop.
+
+**In-memory on purpose:**
+- Render free runs one instance, so there's no need for Redis.
+- Counters reset when the instance sleeps, which only happens after 15 idle minutes.
+- Scaling to several instances would need a shared counter, for example Redis or a Postgres table.
+
 ## Open items
 
-- Deploy (Render + Vercel), and add `GEMINI_API_KEY` / `DATABASE_URL` as GitHub secrets so the CI eval runs.
-- Rate limiting on `/ask` before going public (each request costs several LLM calls).
+- Add `GEMINI_API_KEY` / `DATABASE_URL` as GitHub secrets and `EVAL_PAUSE_S=15` as a variable so the CI eval runs.
 - Phase 2: n8n email → /triage.
 
 ## Small talk (2026-12-03)

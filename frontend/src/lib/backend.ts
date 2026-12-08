@@ -51,9 +51,14 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 90_000)
   return (await res.json()) as T;
 }
 
-export function ask(question: string, email: string | null): Promise<AskResponse> {
+export function ask(question: string, email: string | null, clientIp: string | null): Promise<AskResponse> {
+  // The backend rate-limits per visitor. Every request comes from this server, so pass the visitor's IP on;
+  // the backend trusts X-Client-IP only together with the admin token.
+  const token = process.env.ADMIN_TOKEN;
+  const headers: Record<string, string> = token && clientIp ? { "X-Admin-Token": token, "X-Client-IP": clientIp } : {};
   return call<AskResponse>("/ask", {
     method: "POST",
+    headers,
     body: JSON.stringify({ question, collection: "fastapi", email }),
   });
 }

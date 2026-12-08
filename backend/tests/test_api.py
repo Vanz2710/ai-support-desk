@@ -2,7 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.llm.provider import ProviderUnavailable
-from app.main import app, get_deps, get_store
+from app.main import app, get_deps, get_limiter, get_store
+from app.ratelimit import RateLimiter
 from app.schemas import TicketDraft, TriageResult
 
 ADMIN = {"X-Admin-Token": "test-admin-token"}
@@ -10,10 +11,12 @@ ADMIN = {"X-Admin-Token": "test-admin-token"}
 
 @pytest.fixture
 def client(make_deps, store):
-    def use(responses):
+    def use(responses, limiter=None):
         deps = make_deps(responses)
+        limiter = limiter or RateLimiter(0, 0, 0)  # unlimited unless a test passes one
         app.dependency_overrides[get_deps] = lambda: deps
         app.dependency_overrides[get_store] = lambda: store
+        app.dependency_overrides[get_limiter] = lambda: limiter
         return TestClient(app)
     yield use
     app.dependency_overrides.clear()
@@ -76,3 +79,27 @@ def test_provider_outage_returns_friendly_503(client):
 
 def test_empty_question_rejected(client):
     assert client({}).post("/ask", json={"question": ""}).status_code == 422
+
+
+def test_ask_rate_limited_with_friendly_429(client):
+    out_of_scope = TriageResult(in_scope=False, category="other", urgency="low")
+    c = client({TriageResult: [out_of_scope, out_of_scope]}, limiter=RateLimiter(1, 0, 0))
+    body = {"question": "nasi lemak recipe", "collection": "fastapi"}
+    assert c.post("/ask", json=body).status_code == 200
+    r = c.post("/ask", json=body)
+    assert r.status_code == 429
+    assert "wait a moment" in r.json()["detail"]
+    assert int(r.headers["Retry-After"]) >= 1
+
+
+def test_forwarded_client_ip_trusted_only_with_token(client):
+    out_of_scope = TriageResult(in_scope=False, category="other", urgency="low")
+    c = client({TriageResult: [out_of_scope] * 3}, limiter=RateLimiter(1, 0, 0))
+    body = {"question": "nasi lemak recipe", "collection": "fastapi"}
+    proxied = {**ADMIN, "X-Client-IP": "203.0.113.7"}
+    assert c.post("/ask", json=body, headers=proxied).status_code == 200
+    # A different visitor behind the same proxy gets their own bucket.
+    assert c.post("/ask", json=body, headers={**ADMIN, "X-Client-IP": "203.0.113.8"}).status_code == 200
+    # Without the token, X-Client-IP is ignored: this lands in the direct caller's bucket.
+    assert c.post("/ask", json=body, headers={"X-Client-IP": "198.51.100.1"}).status_code == 200
+    assert c.post("/ask", json=body, headers={"X-Client-IP": "198.51.100.2"}).status_code == 429

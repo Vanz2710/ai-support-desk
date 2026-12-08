@@ -8,6 +8,12 @@ const MAX_QUESTION = 4000;
 const MAX_EMAIL = 320;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Vercel sets x-real-ip / x-forwarded-for to the visitor's IP and overwrites any value the client sent.
+function clientIp(request: Request): string | null {
+  const ip = request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0];
+  return ip?.trim() || null;
+}
+
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -32,7 +38,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    return Response.json(await ask(question.trim(), cleanEmail));
+    return Response.json(await ask(question.trim(), cleanEmail, clientIp(request)));
   } catch (err) {
     if (err instanceof BackendError) {
       const status = err.status >= 500 ? 503 : err.status;

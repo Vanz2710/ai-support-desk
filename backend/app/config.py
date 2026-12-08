@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     # Shared secret for the dashboard endpoints (/tickets, /stats), sent as X-Admin-Token.
     admin_token: str | None = None
 
+    # /ask rate limits (0 disables one). Each question costs ~1 embedding + 2-3 LLM calls on the free tier,
+    # and the embedding quota is 1,000/day, so the global cap leaves room for the CI eval.
+    rate_limit_per_minute: int = 5
+    rate_limit_per_day: int = 40
+    rate_limit_global_per_day: int = 300
+
     # Seconds to wait between eval cases (free-tier rate limits).
     eval_pause_s: float = 0.0
 
