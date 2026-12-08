@@ -17,6 +17,8 @@ Questions to try:
   ticket for a human.
 - *"Give me a nasi lemak recipe"* Politely refused as out of scope, with no ticket.
 
+<img src="docs/chat.png" alt="Chat page: a CORS question answered from the FastAPI docs, with code and a link to the exact section" width="640">
+
 ## Highlights
 
 - **Grounded answers, enforced in code.** The model may only cite the IDs of chunks it was given. The server
