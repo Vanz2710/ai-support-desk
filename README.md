@@ -1,13 +1,52 @@
 # AI Support Desk
 
-An AI support desk for developer questions about **FastAPI**. It answers from the official documentation
-with citations, triages every request, escalates to a human ticket when it can't answer confidently,
-and reports volume and auto-resolution on a dashboard. Answer quality is measured by an evaluation suite
-that runs in CI.
+An AI support desk for developer questions about **FastAPI**:
+- It answers from the official documentation, with citations.
+- It triages every request.
+- It escalates to a human ticket, with a drafted reply, when it can't answer confidently.
+- It reports volume and auto-resolution on an agent dashboard.
 
-> Status: backend, ingestion and eval are in place. Latest eval: 25/25 outcomes, 100% citation correctness,
-> faithfulness 5.0/5 (see [eval/report.md](eval/report.md)). The Next.js chat page and agent dashboard
-> run locally; deployment is next.
+Answer quality is measured by an evaluation suite that gates CI.
+
+**Live demo:** [ai-support-desk-tawny.vercel.app](https://ai-support-desk-tawny.vercel.app). The backend runs on
+a free tier that sleeps when idle, so the first question can take up to a minute.
+
+Questions to try:
+- *"How do I enable CORS for a React frontend?"* Answered, with a link to the exact doc section.
+- *"How do I use fastapi.magic_cache?"* That API doesn't exist, so instead of inventing an answer it opens a
+  ticket for a human.
+- *"Give me a nasi lemak recipe"* Politely refused as out of scope, with no ticket.
+
+## Highlights
+
+- **Grounded answers, enforced in code.** The model may only cite the IDs of chunks it was given. The server
+  turns those IDs into links, so the model never writes a URL and can't invent one. An answer with no valid
+  citation is escalated, not shown.
+- **Evaluation as a feature.** There are 27 test questions: how-tos, hallucination traps, bug reports, out-of-scope
+  requests, prompt injection and small talk. Four deterministic checks (outcome, category, facts, citation) are
+  combined with an LLM-as-judge faithfulness score, and CI fails if accuracy drops below the committed baseline.
+  Latest run: **27/27 outcomes, 100% citation correctness, faithfulness 5.0/5** ([eval/report.md](eval/report.md)).
+- **Calibrated retrieval.** The similarity threshold (0.62) was set from measured question-to-chunk scores,
+  recorded in the eval report. Every answerable question clears it by at least 0.11.
+- **Prompt-injection resistant.** User text goes to the model as delimited data, never as instructions. This is
+  covered by an eval case.
+- **Built to run at $0.** It runs on the free tiers of Gemini, Supabase, Render and Vercel. Per-visitor and global
+  rate limits stop one person from draining the daily model quota.
+- **Secure by default.** The dashboard is behind a password. The admin token, the model key and the database URL
+  never reach the browser. Secrets are kept out of git, including the deploy config (`render.yaml`).
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| API | Python, FastAPI, Pydantic v2 (structured LLM output validated against schemas) |
+| Retrieval | Supabase Postgres + pgvector, HNSW index, cosine similarity, 1,091 heading-aware chunks |
+| Models | Gemini `gemini-3.5-flash-lite` (triage, answers, drafts, judge), `gemini-embedding-2` at 768 dims. Swappable for Claude / Voyage via one env var |
+| Frontend | Next.js (App Router), TypeScript, Tailwind: chat page and agent dashboard |
+| Ops | GitHub Actions (lint, tests, eval gate), Render (API, `render.yaml`), Vercel (frontend) |
+
+Design decisions and their reasoning are in [NOTES.md](NOTES.md). Mistakes the AI coding assistant made and how
+they were caught are in [AI_REVIEW_LOG.md](AI_REVIEW_LOG.md).
 
 ## How a request flows
 
@@ -108,10 +147,21 @@ prompt-injection cases. CI fails a PR if outcome accuracy or citation correctnes
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/health` | |
-| `POST` | `/ask` | `{question, collection, email?}` → outcome, answer, citations, triage, ticket_id, latency_ms |
+| `POST` | `/ask` | `{question, collection, email?}` → outcome, answer, citations, triage, ticket_id, latency_ms. Rate-limited: 429 with `Retry-After` |
 | `GET` | `/tickets?status=` | admin token |
 | `PATCH` | `/tickets/{id}` | `{status?, draft_reply?}`, admin token |
 | `GET` | `/stats` | admin token |
+
+## Deployment
+
+- **Backend → Render (free).** Use New → Blueprint and pick this repo. [`render.yaml`](render.yaml) holds the build
+  and start commands and the health check. Render asks for `GEMINI_API_KEY`, `DATABASE_URL`, `ADMIN_TOKEN` and
+  `CORS_ORIGINS`, which are never stored in git.
+- **Frontend → Vercel (Hobby).** Import the repo with root directory `frontend`, and set `BACKEND_URL`,
+  `ADMIN_TOKEN` and `DASHBOARD_PASSWORD`. The chat page calls the backend through a server-side proxy, so the
+  backend URL and the token stay off the browser.
+- **CI eval:** add `GEMINI_API_KEY` and `DATABASE_URL` as GitHub Actions secrets, and `EVAL_PAUSE_S=15` as a
+  variable to stay under the free-tier rate limit.
 
 ## Licences
 
