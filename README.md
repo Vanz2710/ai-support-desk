@@ -19,6 +19,11 @@ Questions to try:
 
 <img src="docs/chat.png" alt="Chat page: a CORS question answered from the FastAPI docs, with code and a link to the exact section" width="640">
 
+The agent dashboard shows volume, auto-resolution and the escalation queue, where each ticket has an AI summary
+and a drafted reply for a human to review:
+
+<img src="docs/dashboard.png" alt="Agent dashboard: request KPIs, requests by category, and open tickets with AI summaries" width="800">
+
 ## Highlights
 
 - **Grounded answers, enforced in code.** The model may only cite the IDs of chunks it was given. The server
